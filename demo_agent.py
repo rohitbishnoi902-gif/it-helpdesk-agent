@@ -7,7 +7,7 @@ agent = build_agent(Helpdesk())
 config = {"configurable": {"thread_id": "request-1"}}
 
 result = agent.invoke(
-    {"employee": "asha", "request": "I need access to the design server"}, config)
+    {"employee": "asha", "request": "my laptop is slow"}, config)
 
 if "__interrupt__" not in result:
     print(result["message"])
