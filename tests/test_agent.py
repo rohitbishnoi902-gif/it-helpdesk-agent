@@ -2,12 +2,13 @@ from langgraph.types import Command
 
 from helpdesk.agent import build_agent
 from helpdesk.models import Status
-from helpdesk.tools import Helpdesk
+from helpdesk.mock_api import MockTicketAPI
 
 
 def start(request, employee="asha"):
-    desk = Helpdesk()
-    agent = build_agent(desk)
+    api = MockTicketAPI()
+    agent = build_agent(api)
+    desk = api.desk
     config = {"configurable": {"thread_id": "1"}}
     result = agent.invoke({"employee": employee, "request": request}, config)
     return desk, agent, config, result

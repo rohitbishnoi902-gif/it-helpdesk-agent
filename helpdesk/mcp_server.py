@@ -3,13 +3,9 @@ import uuid
 
 from mcp.server.fastmcp import FastMCP
 
-from helpdesk.agent import USERS
 from helpdesk.mock_api import MockTicketAPI
 from helpdesk.tools import HelpdeskError
-
-api = MockTicketAPI()
-mcp = FastMCP("helpdesk")
-
+from helpdesk.users import USERS
 
 def submit(api, employee: str, system: str, reason: str, attempts: int = 3) -> str:
     role = USERS.get(employee)
@@ -29,11 +25,16 @@ def submit(api, employee: str, system: str, reason: str, attempts: int = 3) -> s
     return "Error: no reply from the ticket system. Check before trying again."
 
 
-@mcp.tool()
-def create_ticket(employee: str, system: str, reason: str) -> str:
-    """Create an access request ticket that waits for human approval."""
-    return submit(api, employee, system, reason)
+def build_server(api) -> FastMCP:
+    server = FastMCP("helpdesk")
+
+    @server.tool()
+    def create_ticket(employee: str, system: str, reason: str) -> str:
+        """Create an access request ticket that waits for human approval."""
+        return submit(api, employee, system, reason)
+
+    return server
 
 
 if __name__ == "__main__":
-    mcp.run()
+    build_server(MockTicketAPI()).run()

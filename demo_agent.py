@@ -1,13 +1,13 @@
 from langgraph.types import Command
 
 from helpdesk.agent import build_agent
-from helpdesk.tools import Helpdesk
+from helpdesk.mock_api import MockTicketAPI
 
-agent = build_agent(Helpdesk())
+agent = build_agent(MockTicketAPI())
 config = {"configurable": {"thread_id": "request-1"}}
 
 result = agent.invoke(
-    {"employee": "asha", "request": "my laptop is slow"}, config)
+    {"employee": "asha", "request": "I need access to the design server"}, config)
 
 if "__interrupt__" not in result:
     print(result["message"])

@@ -1,14 +1,20 @@
 """LangGraph flow: understand -> create ticket -> wait for approval -> decide."""
+import asyncio
 from typing import TypedDict
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
+from mcp.shared.memory import create_connected_server_and_client_session
 
-from helpdesk.tools import POLICIES, Helpdesk, HelpdeskError
+from helpdesk.mcp_server import build_server
+from helpdesk.tools import POLICIES, HelpdeskError
 
-# Made-up staff directory. The role comes from here, never from the chat.
-USERS = {"asha": "designer", "ravi": "engineer", "meena": "manager"}
+async def call_create_ticket(server, args: dict) -> str:
+    """Call the ticket tool the way any MCP client would."""
+    async with create_connected_server_and_client_session(server._mcp_server) as session:
+        result = await session.call_tool("create_ticket", args)
+        return result.content[0].text
 
 
 class State(TypedDict, total=False):
@@ -19,7 +25,9 @@ class State(TypedDict, total=False):
     message: str
 
 
-def build_agent(desk: Helpdesk):
+def build_agent(api):
+    server = build_server(api)
+
     def understand(state: State):
         text = state["request"].lower().replace("-", " ")
         for system in POLICIES:
@@ -28,21 +36,18 @@ def build_agent(desk: Helpdesk):
         return {"message": "I could not tell which system you need."}
 
     def create(state: State):
-        role = USERS.get(state["employee"])
-        if role is None:
-            return {"message": "Unknown employee."}
-        try:
-            ticket = desk.create_ticket(
-                state["employee"], role, state["system"], state["request"])
-        except HelpdeskError as error:
-            return {"message": str(error)}
-        return {"ticket_id": ticket.id}
+        args = {"employee": state["employee"], "system": state["system"],
+                "reason": state["request"]}
+        reply = asyncio.run(call_create_ticket(server, args))
+        if not reply.startswith("Ticket "):
+            return {"message": reply}
+        return {"ticket_id": int(reply.split()[1])}
 
     def approval(state: State):
         # The graph pauses here. The human's answer becomes `answer`.
         answer = interrupt({"ticket_id": state["ticket_id"]})
         try:
-            ticket = desk.decide(
+            ticket = api.desk.decide(
                 state["ticket_id"], answer["approver"], answer["approve"])
         except HelpdeskError as error:
             return {"message": str(error)}
