@@ -1,3 +1,5 @@
 pytest
 langgraph
 mcp>=1.2,<2
+chromadb
+tokenizers<1
