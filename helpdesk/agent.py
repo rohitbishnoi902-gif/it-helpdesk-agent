@@ -10,6 +10,16 @@ from mcp.shared.memory import create_connected_server_and_client_session
 from helpdesk.mcp_server import build_server
 from helpdesk.tools import POLICIES, HelpdeskError
 
+def keyword_pick(request: str) -> str | None:
+    """Find a system by matching its known names in the sentence."""
+    text = request.lower()
+    for system in POLICIES:
+        names = ALIASES.get(system, [system.replace("-", " ")])
+        if any(name in text for name in names):
+            return system
+    return None
+
+
 async def call_create_ticket(server, args: dict) -> str:
     """Call the ticket tool the way any MCP client would."""
     async with create_connected_server_and_client_session(server._mcp_server) as session:
@@ -33,15 +43,20 @@ class State(TypedDict, total=False):
     policy: str
 
 
-def build_agent(api, search_policy=None):
+def build_agent(api, search_policy=None, pick_system=None):
     server = build_server(api)
 
     def understand(state: State):
-        text = state["request"].lower()
-        for system in POLICIES:
-            names = ALIASES.get(system, [system.replace("-", " ")])
-            if any(name in text for name in names):
-                return {"system": system}
+        request = state["request"]
+        if pick_system is None:
+            system = keyword_pick(request)
+        else:
+            try:
+                system = pick_system(request)
+            except Exception:
+                system = keyword_pick(request)  # the LLM failed, so use word matching
+        if system:
+            return {"system": system}
         return {"message": "I could not tell which system you need."}
 
     def create(state: State):

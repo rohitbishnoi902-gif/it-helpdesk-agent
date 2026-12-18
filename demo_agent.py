@@ -1,15 +1,19 @@
 from langgraph.types import Command
 
 from helpdesk.agent import build_agent
+from helpdesk.llm import picker_from_env
 from helpdesk.mock_api import MockTicketAPI
 from helpdesk.rag import build_index, search
 
 index = build_index(80)
-agent = build_agent(MockTicketAPI(), lambda question: search(index, question, k=1))
+picker = picker_from_env()  # None if there is no key, so word matching is used
+print("Using", "the LLM" if picker else "word matching")
+agent = build_agent(MockTicketAPI(), lambda question: search(index, question, k=1),
+                    pick_system=picker)
 config = {"configurable": {"thread_id": "request-1"}}
 
-result = agent.invoke(
-    {"employee": "asha", "request": "I need access to the design server"}, config)
+request = input("What does Asha ask for? ") or "I need access to the design server"
+result = agent.invoke({"employee": "asha", "request": request}, config)
 
 if "__interrupt__" not in result:
     print(result["message"])
