@@ -17,6 +17,13 @@ async def call_create_ticket(server, args: dict) -> str:
         return result.content[0].text
 
 
+# Other ways people name each system.
+ALIASES = {
+    "design-server": ["design server", "design-server"],
+    "finance-db": ["finance db", "finance-db", "finance database"],
+}
+
+
 class State(TypedDict, total=False):
     employee: str
     request: str
@@ -30,9 +37,10 @@ def build_agent(api, search_policy=None):
     server = build_server(api)
 
     def understand(state: State):
-        text = state["request"].lower().replace("-", " ")
+        text = state["request"].lower()
         for system in POLICIES:
-            if system.replace("-", " ") in text:
+            names = ALIASES.get(system, [system.replace("-", " ")])
+            if any(name in text for name in names):
                 return {"system": system}
         return {"message": "I could not tell which system you need."}
 
