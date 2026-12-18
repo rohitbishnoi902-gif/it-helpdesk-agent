@@ -23,9 +23,10 @@ class State(TypedDict, total=False):
     system: str
     ticket_id: int
     message: str
+    policy: str
 
 
-def build_agent(api):
+def build_agent(api, search_policy=None):
     server = build_server(api)
 
     def understand(state: State):
@@ -43,9 +44,22 @@ def build_agent(api):
             return {"message": reply}
         return {"ticket_id": int(reply.split()[1])}
 
+    def lookup(state: State):
+        # Information for the approver only. It never decides anything.
+        if search_policy is None:
+            return {}
+        found = search_policy(state["request"])
+        if not found:
+            return {"policy": "No matching policy found."}
+        source, text = found[0]
+        return {"policy": f"{source}: {text}"}
+
     def approval(state: State):
         # The graph pauses here. The human's answer becomes `answer`.
-        answer = interrupt({"ticket_id": state["ticket_id"]})
+        answer = interrupt({
+            "ticket_id": state["ticket_id"],
+            "policy": state.get("policy", "Policy search is not switched on."),
+        })
         try:
             ticket = api.desk.decide(
                 state["ticket_id"], answer["approver"], answer["approve"])
@@ -56,11 +70,13 @@ def build_agent(api):
     graph = StateGraph(State)
     graph.add_node("understand", understand)
     graph.add_node("create", create)
+    graph.add_node("lookup", lookup)
     graph.add_node("approval", approval)
     graph.add_edge(START, "understand")
     graph.add_conditional_edges(
         "understand", lambda s: "create" if "system" in s else END, ["create", END])
     graph.add_conditional_edges(
-        "create", lambda s: "approval" if "ticket_id" in s else END, ["approval", END])
+        "create", lambda s: "lookup" if "ticket_id" in s else END, ["lookup", END])
+    graph.add_edge("lookup", "approval")
     graph.add_edge("approval", END)
     return graph.compile(checkpointer=InMemorySaver())
