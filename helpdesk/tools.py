@@ -1,5 +1,6 @@
 """Actions the agent will be allowed to take. All data is made up."""
 from helpdesk.models import Status, Ticket
+from helpdesk.users import USERS
 
 # system -> roles that may request it
 POLICIES = {
@@ -31,7 +32,8 @@ class Helpdesk:
         self.tickets[ticket.id] = ticket
         return ticket
 
-    def decide(self, ticket_id: int, approver: str, approve: bool) -> Ticket:
+    def check_can_decide(self, ticket_id: int, approver: str) -> Ticket:
+        """Raise a clear error unless this person may decide this ticket now."""
         ticket = self.tickets.get(ticket_id)
         if ticket is None:
             raise HelpdeskError(f"Ticket {ticket_id} does not exist")
@@ -39,6 +41,12 @@ class Helpdesk:
             raise HelpdeskError(f"Ticket {ticket_id} is already {ticket.status.value}")
         if approver == ticket.employee:
             raise HelpdeskError("You cannot approve your own request")
+        if USERS.get(approver) != "manager":
+            raise HelpdeskError("Only a manager can approve or reject requests")
+        return ticket
+
+    def decide(self, ticket_id: int, approver: str, approve: bool) -> Ticket:
+        ticket = self.check_can_decide(ticket_id, approver)
         ticket.status = Status.APPROVED if approve else Status.REJECTED
         ticket.approver = approver
         return ticket

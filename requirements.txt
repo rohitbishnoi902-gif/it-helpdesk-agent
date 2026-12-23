@@ -5,3 +5,4 @@ chromadb
 tokenizers<1
 openai
 python-dotenv
+streamlit
